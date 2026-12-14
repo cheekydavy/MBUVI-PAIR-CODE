@@ -10,6 +10,7 @@ const {
   delay,
   makeCacheableSignalKeyStore,
   Browsers,
+  fetchLatestBaileysVersion,
   generateWAMessageFromContent,
   proto,
 } = require('@whiskeysockets/baileys');
@@ -51,10 +52,10 @@ router.get('/', async (req, res) => {
     try {
       let version;
       try {
-        version = (await (await fetch('https://raw.githubusercontent.com/WhiskeySockets/Baileys/master/src/Defaults/baileys-version.json')).json()).version;
+        version = (await fetchLatestBaileysVersion()).version;
         if (!Array.isArray(version) || version.length < 3) throw new Error('bad version');
       } catch {
-        version = [2, 3000, 1015901307];
+        version = [2, 3000, 1057620564];
         console.log('⚠️ Version fetch failed, using fallback:', version.join('.'));
       }
 
@@ -68,9 +69,6 @@ router.get('/', async (req, res) => {
           creds: state.creds,
           keys: makeCacheableSignalKeyStore(state.keys, pino({ level: 'silent' }))
         },
-        // Match Baileys' documented pairing-code setup. Keeping the companion
-        // offline while requesting the code allows WhatsApp to show the phone
-        // notification instead of treating the account as an active web client.
         browser: Browsers.android('Chrome'),
         syncFullHistory: false,
         generateHighQualityLinkPreview: true,
@@ -90,14 +88,9 @@ router.get('/', async (req, res) => {
       });
 
       currentSock = sock;
-
-      // The pairing-code request emits creds.update. Listen before requesting
-      // the code so its pairing state is persisted if WhatsApp reconnects.
       sock.ev.on('creds.update', saveCreds);
 
       if (!state.creds.registered && !pairingCodeRequested) {
-        // Mark the request before awaiting it. If the socket drops while WhatsApp is
-        // acknowledging the request, retrying could create a second phone notification.
         pairingCodeRequested = true;
         await delay(3000);
         console.log(`[Pair] Requesting WhatsApp pairing code for number ending ${num.slice(-4)} (push notification requested; online presence disabled).`);
@@ -111,7 +104,7 @@ router.get('/', async (req, res) => {
       }
 
       sock.ev.on('connection.update', async (update) => {
-        if (sock !== currentSock) return;
+        if (sock !== currentSock || sessionCleanedUp) return;
         const { connection, lastDisconnect } = update;
 
         if (connection) {
@@ -239,11 +232,29 @@ https://github.com/cheekydavy/Mbuvimd-db
 
         } else if (connection === 'close') {
           if (sessionSent) return;
-          const statusCode = lastDisconnect?.error?.output?.statusCode;
+          const disconnectError = lastDisconnect?.error;
+          const statusCode = disconnectError?.output?.statusCode ?? disconnectError?.statusCode;
           if (statusCode === 401) {
-            console.log('❌ Pairing connection logged out; clearing this temporary session.');
-            await cleanUpSession();
-            return;
+            let pairedOnDisk = false;
+            try {
+              const credsPath = path.join(tempDir, 'creds.json');
+              if (fs.existsSync(credsPath)) {
+                const diskCreds = JSON.parse(fs.readFileSync(credsPath, 'utf8'));
+                pairedOnDisk = !!(diskCreds.me || diskCreds.registered);
+              }
+            } catch {}
+
+            if (!pairedOnDisk && !responseSent) {
+              console.log('❌ Pairing connection rejected before WhatsApp accepted the code request.');
+              await cleanUpSession();
+              return;
+            }
+            if (!pairedOnDisk && reconnectAttempts >= 2) {
+              console.log('❌ Pairing connection remained unauthorized after retries.');
+              await cleanUpSession();
+              return;
+            }
+            console.log(`[Pair] Late 401 after pairing code request (saved credentials ${pairedOnDisk ? 'found' : 'not yet found'}); preserving session and reconnecting.`);
           }
           if (reconnectAttempts >= 8) {
             console.error(`[Pair] Reconnect limit reached after ${reconnectAttempts} attempts (status=${statusCode ?? 'unknown'}).`);

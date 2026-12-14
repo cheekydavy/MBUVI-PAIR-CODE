@@ -11,7 +11,7 @@
   "author": "Mbuvi Tech",
   "license": "GPL-3.0 license",
   "dependencies": {
-    "@whiskeysockets/baileys": "github:xhclintohn/Baileys#cc3f32f13ab912920857cee65a462ff06409df17",
+    "@whiskeysockets/baileys": "github:xhclintohn/Baileys#e1f3fcb70208ad9586724f646356f1b27a83af5b",
     "qrcode": "^1.5.3",
     "awesome-phonenumber": "^2.64.0",
     "pino": "^8.1.0",
