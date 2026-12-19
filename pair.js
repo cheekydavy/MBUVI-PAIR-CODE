@@ -210,14 +210,11 @@ SESSION CONNECTED
 > Owner:
 https://wa.me/254746440595
 
-> WaChannel:
-https://whatsapp.com/channel/0029VbCKkVc7z4kh02WGqF0m
-
-> Instagram:
-https://www.instagram.com/_mbuvi
-
 > BotRepo:
-https://github.com/cheekydavy/Mbuvimd-db
+https://github.com/cheekydavy/Mbuvi-md
+
+> ForkRepo
+https://github.com/cheekydavy/Mbuvi-md/fork
 
 │❒ Don't forget to give a ⭐ to our repo and fork it to stay updated! :)
 ◈━━━━━━━━━━━◈`
